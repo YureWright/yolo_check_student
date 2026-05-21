@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  yolo-classroom:
+    build: .
+    container_name: yolo-classroom-system
+    ports:
+      - "5000:5000"  # Web服务端口
+      - "8888:8888"  # 手机摄像头HTTPS端口
+    volumes:
+      # 挂载模型目录（避免重复下载）
+      - ./model:/app/model
+      # 持久化人脸数据库
+      - ./face_lib:/app/face_lib
+      # 持久化签到记录
+      - ./sign_records:/app/sign_records
+      # 持久化日志
+      - ./logs:/app/logs
+      # 持久化二维码和临时文件
+      - ./qrcodes:/app/qrcodes
+      - ./temp_faces:/app/temp_faces
+      - ./roll_call_images:/app/roll_call_images
+    environment:
+      - CAMERA_INDEX=0
+      - MODEL_PATH=model/yolov8s.pt
+      - CONFIDENCE_THRESHOLD=0.5
+      - FRAME_WIDTH=640
+      - FRAME_HEIGHT=480
+    restart: unless-stopped
+    # 如果需要访问主机摄像头，添加以下配置
+    devices:
+      - /dev/video0:/dev/video0  # Linux系统
+    # Windows/Mac用户注释掉上面的devices配置
+    
+    # 网络模式（可选，使用host模式可简化网络配置）
+    # network_mode: host
+
+# 可选：添加nginx反向代理（生产环境推荐）
+# nginx:
+#   image: nginx:alpine
+#   ports:
+#     - "80:80"
+#     - "443:443"
+#   volumes:
+#     - ./nginx.conf:/etc/nginx/nginx.conf
+#     - ./ssl:/etc/nginx/ssl
+#   depends_on:
+#     - yolo-classroom

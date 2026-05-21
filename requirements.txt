@@ -1,0 +1,22 @@
+# YOLO实时上课人数统计应用 - 依赖包列表 v1.4.0
+
+# 核心依赖
+opencv-python>=4.8.0
+opencv-contrib-python>=4.8.0  # 包含人脸识别模块
+ultralytics>=8.0.0
+numpy>=1.24.0
+Pillow>=9.0.0
+
+# Web服务依赖
+flask>=2.3.0
+flask-cors>=4.0.0
+
+# 报告生成依赖
+openpyxl>=3.1.0
+reportlab>=4.0.0
+
+# v1.4 新增依赖
+qrcode[pil]>=7.4.2  # 二维码生成（含图片支持）
+
+# 可选依赖（用于扩展功能）
+# matplotlib>=3.5.0  # 数据可视化

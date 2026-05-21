@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLO实时上课人数统计</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        /* 左侧控制面板 */
+        .control-panel {
+            width: 200px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            animation: slideInLeft 0.5s ease-out;
+        }
+
+        @keyframes slideInLeft {
+            from {
+                opacity: 0;
+                transform: translateX(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #667eea;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .btn {
+            padding: 15px 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+
+        .btn:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .btn-stop {
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            color: white;
+            box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .btn-stop:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(245, 87, 108, 0.6);
+        }
+
+        .btn-export {
+            background: linear-gradient(135deg, #4facfe, #00f2fe);
+            color: white;
+            box-shadow: 0 4px 15px rgba(79, 172, 254, 0.4);
+        }
+
+        .btn-export:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(79, 172, 254, 0.6);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        /* 右侧内容区 */
+        .content-area {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 3fr 1fr;
+            grid-template-rows: 3fr 1fr;
+            gap: 20px;
+        }
+
+        .video-container {
+            grid-column: 1 / 2;
+            grid-row: 1 / 2;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            position: relative;
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .video-placeholder {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 24px;
+        }
+
+        #videoFeed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* 数据统计面板 */
+        .stats-panel {
+            grid-column: 2 / 3;
+            grid-row: 1 / 3;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            animation: slideInRight 0.5s ease-out;
+        }
+
+        @keyframes slideInRight {
+            from {
+                opacity: 0;
+                transform: translateX(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .stats-title {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .stat-item {
+            background: linear-gradient(135deg, #f5f7fa, #c3cfe2);
+            padding: 15px;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .stat-item:hover {
+            transform: translateX(-5px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-value.current {
+            color: #667eea;
+        }
+
+        .stat-value.max {
+            color: #f5576c;
+        }
+
+        .stat-value.min {
+            color: #4facfe;
+        }
+
+        .stat-value.average {
+            color: #00f2fe;
+        }
+
+        /* 底部信息区 */
+        .info-section {
+            grid-column: 1 / 2;
+            grid-row: 2 / 3;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            animation: slideUp 0.5s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .info-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .info-text {
+            font-size: 14px;
+            color: #666;
+            line-height: 1.6;
+        }
+
+        /* 加载动画 */
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 0.5s;
+        }
+
+        .loading.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 状态指示器 */
+        .status-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ccc;
+            transition: background 0.3s;
+        }
+
+        .status-dot.active {
+            background: #4caf50;
+            box-shadow: 0 0 10px #4caf50;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* 导出格式选择 */
+        .export-options {
+            display: none;
+            gap: 10px;
+            animation: fadeIn 0.3s;
+        }
+
+        .export-options.show {
+            display: flex;
+        }
+
+        .btn-small {
+            padding: 10px 15px;
+            font-size: 12px;
+        }
+
+        /* v1.3 新功能按钮样式 */
+        .btn-roll-call {
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            color: white;
+            box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .btn-roll-call:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(245, 87, 108, 0.6);
+        }
+
+        .btn-face-recognition {
+            background: linear-gradient(135deg, #4facfe, #00f2fe);
+            color: white;
+            box-shadow: 0 4px 15px rgba(79, 172, 254, 0.4);
+        }
+
+        .btn-face-recognition:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(79, 172, 254, 0.6);
+        }
+
+        .btn-train {
+            background: linear-gradient(135deg, #fa709a, #fee140);
+            color: white;
+            box-shadow: 0 4px 15px rgba(250, 112, 154, 0.4);
+        }
+
+        .btn-train:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(250, 112, 154, 0.6);
+        }
+
+        /* 点名结果展示区 */
+        .roll-call-result {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            text-align: center;
+            animation: popIn 0.3s ease-out;
+        }
+
+        .roll-call-result.show {
+            display: block;
+        }
+
+        @keyframes popIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        .roll-call-result img {
+            max-width: 300px;
+            max-height: 300px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .roll-call-result h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .close-btn {
+            margin-top: 15px;
+            padding: 10px 30px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        /* 识别结果展示区 */
+        .face-recognition-results {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            max-width: 400px;
+            max-height: 300px;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        .face-recognition-results.show {
+            display: block;
+        }
+
+        .recognition-item {
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 8px;
+            background: #f5f7fa;
+        }
+
+        .recognition-item.matched {
+            background: #d4edda;
+            border-left: 4px solid #28a745;
+        }
+
+        .recognition-item.unknown {
+            background: #f8d7da;
+            border-left: 4px solid #dc3545;
+        }
+
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+        }
+
+        .overlay.show {
+            display: block;
+        }
+
+        /* ==================== v1.4 新功能样式 ==================== */
+
+        /* TODO: 手机摄像头功能待重写 */
+        /* 二维码相关 */
+        /* 
+        .btn-qrcode {
+            background: linear-gradient(135deg, #a8edea, #fed6e3);
+            color: #333;
+            box-shadow: 0 4px 15px rgba(168, 237, 234, 0.4);
+        }
+
+        .btn-qrcode:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(168, 237, 234, 0.6);
+        }
+
+        .qrcode-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            text-align: center;
+            animation: popIn 0.3s ease-out;
+        }
+
+        .qrcode-modal.show {
+            display: block;
+        }
+
+        .qrcode-modal img {
+            max-width: 300px;
+            margin: 20px 0;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+        }
+        */
+
+        /* 签到表相关 */
+        .btn-sign-sheet {
+            background: linear-gradient(135deg, #ffecd2, #fcb69f);
+            color: #333;
+            box-shadow: 0 4px 15px rgba(252, 182, 159, 0.4);
+        }
+
+        .btn-sign-sheet:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(252, 182, 159, 0.6);
+        }
+
+        .sign-result-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            min-width: 400px;
+            animation: popIn 0.3s ease-out;
+        }
+
+        .sign-result-modal.show {
+            display: block;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .stat-box {
+            padding: 15px;
+            background: #f5f7fa;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-box .label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .stat-box .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        /* 人脸导入相关 */
+        .btn-face-import {
+            background: linear-gradient(135deg, #d299c2, #fef9d7);
+            color: #333;
+            box-shadow: 0 4px 15px rgba(210, 153, 194, 0.4);
+        }
+
+        .btn-face-import:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(210, 153, 194, 0.6);
+        }
+
+        .face-import-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            min-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            animation: popIn 0.3s ease-out;
+        }
+
+        .face-import-modal.show {
+            display: block;
+        }
+
+        .pending-faces-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .face-card {
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .face-card:hover {
+            border-color: #667eea;
+            transform: scale(1.05);
+        }
+
+        .face-card img {
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
+        .face-input-form {
+            display: none;
+            margin-top: 20px;
+            padding: 20px;
+            background: #f5f7fa;
+            border-radius: 10px;
+        }
+
+        .face-input-form.show {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 加载动画 -->
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+    </div>
+
+    <!-- 遮罩层 -->
+    <div class="overlay" id="overlay" onclick="closeAllPopups()"></div>
+
+    <!-- 状态指示器 -->
+    <div class="status-indicator">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">未连接</span>
+    </div>
+
+    <div class="container">
+        <!-- 左侧控制面板 -->
+        <div class="control-panel">
+            <div class="logo">🎓 YOLO<br>人数统计 v1.4</div>
+            
+            <button class="btn btn-start" id="startBtn" onclick="startDetection()">
+                ▶ 开始检测
+            </button>
+            
+            <button class="btn btn-stop" id="stopBtn" onclick="stopDetection()" disabled>
+                ⏹ 停止检测
+            </button>
+            
+            <hr style="margin: 10px 0; border: none; border-top: 1px solid #ddd;">
+            
+            <button class="btn btn-roll-call" id="rollCallBtn" onclick="rollCall()" disabled>
+                🎲 随机点名
+            </button>
+            
+            <button class="btn btn-face-recognition" id="faceRecBtn" onclick="recognizeFaces()" disabled>
+                👤 身份匹配
+            </button>
+            
+            <button class="btn btn-train" id="trainFaceBtn" onclick="trainFaceRecognizer()">
+                🧠 训练识别器
+            </button>
+            
+            <hr style="margin: 10px 0; border: none; border-top: 1px solid #ddd;">
+            
+            <!-- v1.4 新功能按钮 -->
+            <!-- TODO: 手机摄像头功能待重写 -->
+            <!-- <button class="btn btn-qrcode" id="qrcodeBtn" onclick="showQRCodeModal()">
+                📱 手机摄像头
+            </button> -->
+            
+            <button class="btn btn-sign-sheet" id="signSheetBtn" onclick="generateSignSheet()" disabled>
+                📊 生成签到表
+            </button>
+            
+            <button class="btn btn-face-import" id="faceImportBtn" onclick="showFaceImportModal()" disabled>
+                👤 批量导入人脸
+            </button>
+            
+            <hr style="margin: 10px 0; border: none; border-top: 1px solid #ddd;">
+            
+            <button class="btn btn-export" id="exportBtn" onclick="showExportOptions()">
+                📊 导出报告
+            </button>
+            
+            <div class="export-options" id="exportOptions">
+                <button class="btn btn-small btn-export" onclick="exportReport('json')">JSON</button>
+                <button class="btn btn-small btn-export" onclick="exportReport('excel')">Excel</button>
+            </div>
+        </div>
+
+        <!-- 右侧内容区 -->
+        <div class="content-area">
+            <!-- 视频画面 -->
+            <div class="video-container">
+                <img id="videoFeed" style="display: none;" alt="视频流">
+                <div class="video-placeholder" id="videoPlaceholder">
+                    <div>
+                        <div style="font-size: 48px; margin-bottom: 20px;">📹</div>
+                        <div>点击"开始检测"启动摄像头</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 数据统计面板 -->
+            <div class="stats-panel">
+                <div class="stats-title">📊 实时统计</div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">当前人数</div>
+                    <div class="stat-value current" id="currentCount">0</div>
+                </div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">最大人数</div>
+                    <div class="stat-value max" id="maxCount">0</div>
+                </div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">最小人数</div>
+                    <div class="stat-value min" id="minCount">0</div>
+                </div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">平均人数</div>
+                    <div class="stat-value average" id="averageCount">0</div>
+                </div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">FPS</div>
+                    <div class="stat-value" id="fpsCount">0</div>
+                </div>
+                
+                <div class="stat-item">
+                    <div class="stat-label">运行时长</div>
+                    <div class="stat-value" id="duration">0秒</div>
+                </div>
+            </div>
+
+            <!-- 底部信息区 -->
+            <div class="info-section">
+                <div class="info-title">ℹ️ 系统信息</div>
+                <div class="info-text" id="systemInfo">
+                    系统就绪，等待开始检测...<br>
+                    <br>
+                    💡 提示：点击左侧"开始检测"按钮启动摄像头<br>
+                    📊 实时数据将显示在右侧统计面板<br>
+                    📝 结束后可导出详细报告
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isRunning = false;
+        let statsInterval = null;
+        let startTime = null;
+
+        // 页面加载完成后隐藏加载动画
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('loading').classList.add('hidden');
+            }, 500);
+        });
+
+        // 开始检测
+        async function startDetection() {
+            try {
+                const response = await fetch('/api/start', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'started' || data.status === 'already_running') {
+                    isRunning = true;
+                    startTime = Date.now();
+                    
+                    // 更新UI
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = false;
+                    document.getElementById('rollCallBtn').disabled = false;  // v1.3: 启用点名按钮
+                    document.getElementById('faceRecBtn').disabled = false;  // v1.3: 启用识别按钮
+                    document.getElementById('signSheetBtn').disabled = false;  // v1.4: 启用签到表按钮
+                    document.getElementById('faceImportBtn').disabled = false;  // v1.4: 启用人脸导入按钮
+                    document.getElementById('videoFeed').style.display = 'block';
+                    document.getElementById('videoPlaceholder').style.display = 'none';
+                    document.getElementById('statusDot').classList.add('active');
+                    document.getElementById('statusText').textContent = '检测中';
+                    
+                    // 开始视频流
+                    document.getElementById('videoFeed').src = '/api/video_feed';
+                    
+                    // 开始更新统计数据
+                    startStatsUpdate();
+                    
+                    updateSystemInfo('✓ 检测已开始，摄像头正在工作...');
+                }
+            } catch (error) {
+                console.error('启动失败:', error);
+                alert('启动检测失败: ' + error.message);
+            }
+        }
+
+        // 停止检测
+        async function stopDetection() {
+            try {
+                const response = await fetch('/api/stop', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'stopped' || data.status === 'not_running') {
+                    isRunning = false;
+                    
+                    // 更新UI
+                    document.getElementById('startBtn').disabled = false;
+                    document.getElementById('stopBtn').disabled = true;
+                    document.getElementById('rollCallBtn').disabled = true;  // v1.3: 禁用点名按钮
+                    document.getElementById('faceRecBtn').disabled = true;  // v1.3: 禁用识别按钮
+                    document.getElementById('signSheetBtn').disabled = true;  // v1.4: 禁用签到表按钮
+                    document.getElementById('faceImportBtn').disabled = true;  // v1.4: 禁用人脸导入按钮
+                    document.getElementById('videoFeed').style.display = 'none';
+                    document.getElementById('videoPlaceholder').style.display = 'flex';
+                    document.getElementById('statusDot').classList.remove('active');
+                    document.getElementById('statusText').textContent = '已停止';
+                    
+                    // 停止视频流
+                    document.getElementById('videoFeed').src = '';
+                    
+                    // 停止更新统计数据
+                    stopStatsUpdate();
+                    
+                    updateSystemInfo('✓ 检测已停止，可以查看统计数据或导出报告');
+                }
+            } catch (error) {
+                console.error('停止失败:', error);
+                alert('停止检测失败: ' + error.message);
+            }
+        }
+
+        // 显示导出选项
+        function showExportOptions() {
+            const options = document.getElementById('exportOptions');
+            options.classList.toggle('show');
+        }
+
+        // 导出报告
+        async function exportReport(format) {
+            try {
+                updateSystemInfo(`正在导出${format.toUpperCase()}格式报告...`);
+                
+                const response = await fetch('/api/export_report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ format: format })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    updateSystemInfo(`✓ 报告已成功导出: ${data.filename}`);
+                    alert(`报告已导出成功！\n文件位置: ${data.filepath}`);
+                    document.getElementById('exportOptions').classList.remove('show');
+                } else {
+                    throw new Error(data.message);
+                }
+            } catch (error) {
+                console.error('导出失败:', error);
+                alert('导出报告失败: ' + error.message);
+                updateSystemInfo('✗ 导出报告失败');
+            }
+        }
+
+        // 开始更新统计数据
+        function startStatsUpdate() {
+            statsInterval = setInterval(async () => {
+                try {
+                    const response = await fetch('/api/stats');
+                    const stats = await response.json();
+                    
+                    // 更新统计面板
+                    document.getElementById('currentCount').textContent = stats.current_count;
+                    document.getElementById('maxCount').textContent = stats.max_count;
+                    document.getElementById('minCount').textContent = stats.min_count;
+                    document.getElementById('averageCount').textContent = stats.average_count.toFixed(1);
+                    document.getElementById('fpsCount').textContent = stats.fps.toFixed(1);
+                    
+                    // 更新运行时长
+                    if (startTime) {
+                        const duration = Math.floor((Date.now() - startTime) / 1000);
+                        document.getElementById('duration').textContent = duration + '秒';
+                    }
+                } catch (error) {
+                    console.error('获取统计数据失败:', error);
+                }
+            }, 1000); // 每秒更新一次
+        }
+
+        // 停止更新统计数据
+        function stopStatsUpdate() {
+            if (statsInterval) {
+                clearInterval(statsInterval);
+                statsInterval = null;
+            }
+        }
+
+        // 更新系统信息
+        function updateSystemInfo(message) {
+            document.getElementById('systemInfo').innerHTML = message.replace(/\n/g, '<br>');
+        }
+
+        // ==================== v1.3 新功能 ====================
+
+        // 随机点名
+        async function rollCall() {
+            try {
+                updateSystemInfo('正在进行随机点名...');
+                
+                const response = await fetch('/api/roll_call', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // 显示点名结果
+                    showRollCallResult(data);
+                    updateSystemInfo(`✓ ${data.message}`);
+                } else {
+                    alert('点名失败: ' + data.message);
+                    updateSystemInfo('✗ 点名失败');
+                }
+            } catch (error) {
+                console.error('点名失败:', error);
+                alert('点名失败: ' + error.message);
+            }
+        }
+
+        // 显示点名结果
+        function showRollCallResult(data) {
+            const overlay = document.getElementById('overlay');
+            const resultDiv = document.getElementById('rollCallResult');
+            
+            // 处理图片路径：将相对路径转换为可访问的URL
+            let imageUrl = data.image_path;
+            // 如果路径包含反斜杠（Windows），转换为正斜杠
+            imageUrl = imageUrl.replace(/\\/g, '/');
+            // 提取文件名
+            const imageName = imageUrl.split('/').pop();
+            // 构建正确的URL
+            imageUrl = '/roll_call_images/' + imageName;
+            
+            console.log('点名图片URL:', imageUrl);
+            
+            document.getElementById('rollCallImage').src = imageUrl;
+            document.getElementById('rollCallMessage').textContent = data.message;
+            
+            overlay.classList.add('show');
+            resultDiv.classList.add('show');
+        }
+
+        // 关闭点名结果
+        function closeRollCallResult() {
+            const overlay = document.getElementById('overlay');
+            const resultDiv = document.getElementById('rollCallResult');
+            
+            overlay.classList.remove('show');
+            resultDiv.classList.remove('show');
+            
+            // 清除缓存
+            fetch('/api/roll_call/clear', { method: 'POST' });
+        }
+
+        // 人脸识别
+        async function recognizeFaces() {
+            try {
+                updateSystemInfo('正在进行人脸识别...');
+                
+                const response = await fetch('/api/face/recognize', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    showFaceRecognitionResults(data.results);
+                    updateSystemInfo(`✓ 识别完成，检测到 ${data.face_count} 个人脸`);
+                } else {
+                    alert('识别失败: ' + data.message);
+                    updateSystemInfo('✗ 识别失败');
+                }
+            } catch (error) {
+                console.error('识别失败:', error);
+                alert('识别失败: ' + error.message);
+            }
+        }
+
+        // 显示识别结果
+        function showFaceRecognitionResults(results) {
+            const resultsDiv = document.getElementById('faceRecognitionResults');
+            const contentDiv = document.getElementById('recognitionContent');
+            
+            let html = '';
+            if (results.length === 0) {
+                html = '<div class="recognition-item unknown">未检测到人脸</div>';
+            } else {
+                results.forEach((result, index) => {
+                    if (result.matched) {
+                        html += `
+                            <div class="recognition-item matched">
+                                <strong>✓ ${result.name}</strong><br>
+                                <small>学号: ${result.student_id}</small><br>
+                                <small>置信度: ${result.confidence.toFixed(2)}</small>
+                            </div>
+                        `;
+                    } else {
+                        html += `
+                            <div class="recognition-item unknown">
+                                <strong>✗ 未知人员 #${index + 1}</strong><br>
+                                <small>${result.message}</small>
+                            </div>
+                        `;
+                    }
+                });
+            }
+            
+            contentDiv.innerHTML = html;
+            resultsDiv.classList.add('show');
+            
+            // 5秒后自动隐藏
+            setTimeout(() => {
+                resultsDiv.classList.remove('show');
+            }, 5000);
+        }
+
+        // 训练人脸识别器
+        async function trainFaceRecognizer() {
+            try {
+                updateSystemInfo('正在训练人脸识别器...');
+                
+                const response = await fetch('/api/face/train', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(`训练成功！\n${data.message}`);
+                    updateSystemInfo(`✓ ${data.message}`);
+                } else {
+                    alert('训练失败: ' + data.message);
+                    updateSystemInfo('✗ 训练失败');
+                }
+            } catch (error) {
+                console.error('训练失败:', error);
+                alert('训练失败: ' + error.message);
+            }
+        }
+
+        // 关闭所有弹窗
+        function closeAllPopups() {
+            closeRollCallResult();
+            document.getElementById('faceRecognitionResults').classList.remove('show');
+            // TODO: 手机摄像头功能待重写 - closeQRCodeModal();
+            closeSignResultModal();
+            closeFaceImportModal();
+        }
+
+        // ==================== v1.4 新功能函数 ====================
+
+        // TODO: 手机摄像头功能待重写
+        // function showQRCodeModal() { ... }
+        // function closeQRCodeModal() { ... }
+        // async function generateQRCode() { ... }
+
+        // 生成签到表
+        async function generateSignSheet() {
+            try {
+                updateSystemInfo('正在生成签到表...');
+                
+                const response = await fetch('/api/sign_sheet/generate', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.success) {
+                    showSignResult(data);
+                    updateSystemInfo(`✓ ${data.message}`);
+                } else {
+                    alert('生成失败: ' + data.message);
+                    updateSystemInfo('✗ 签到表生成失败');
+                }
+            } catch (error) {
+                console.error('生成签到表失败:', error);
+                alert('生成失败: ' + error.message);
+            }
+        }
+
+        // 显示签到结果
+        function showSignResult(data) {
+            const stats = data.statistics;
+            document.getElementById('statTotal').textContent = stats.total;
+            document.getElementById('statPresent').textContent = stats.present;
+            document.getElementById('statAbsent').textContent = stats.absent;
+            document.getElementById('statRate').textContent = stats.attendance_rate;
+            
+            // 设置下载链接
+            document.getElementById('downloadExcelBtn').href = '/' + data.excel_path.replace(/\\/g, '/');
+            document.getElementById('downloadCSVBtn').href = '/' + data.csv_path.replace(/\\/g, '/');
+            
+            document.getElementById('overlay').classList.add('show');
+            document.getElementById('signResultModal').classList.add('show');
+        }
+
+        // 关闭签到结果弹窗
+        function closeSignResultModal() {
+            document.getElementById('overlay').classList.remove('show');
+            document.getElementById('signResultModal').classList.remove('show');
+        }
+
+        // 显示人脸导入弹窗
+        async function showFaceImportModal() {
+            try {
+                updateSystemInfo('正在提取未匹配人脸...');
+                
+                const response = await fetch('/api/face_import/extract', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    displayPendingFaces(data.unmatched_faces);
+                    document.getElementById('overlay').classList.add('show');
+                    document.getElementById('faceImportModal').classList.add('show');
+                    updateSystemInfo(`✓ 提取到 ${data.count} 个未匹配人脸`);
+                } else {
+                    alert('提取失败: ' + data.message);
+                }
+            } catch (error) {
+                console.error('提取人脸失败:', error);
+                alert('提取失败: ' + error.message);
+            }
+        }
+
+        // 显示待处理人脸
+        function displayPendingFaces(faces) {
+            const grid = document.getElementById('pendingFacesGrid');
+            grid.innerHTML = '';
+            
+            if (faces.length === 0) {
+                grid.innerHTML = '<p style="text-align: center; color: #999;">没有未匹配的人脸</p>';
+                return;
+            }
+            
+            faces.forEach(face => {
+                const card = document.createElement('div');
+                card.className = 'face-card';
+                card.onclick = () => selectFaceForImport(face);
+                
+                // 处理图片路径：提取文件名
+                let imagePath = face.image_path.replace(/\\/g, '/');
+                const fileName = imagePath.split('/').pop();
+                const imageUrl = '/temp_faces/' + fileName;
+                
+                console.log('[DEBUG] 人脸图片URL:', imageUrl);
+                
+                card.innerHTML = `
+                    <img src="${imageUrl}" alt="人脸">
+                    <div style="font-size: 12px; color: #666;">置信度: ${face.confidence.toFixed(1)}</div>
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // 选择人脸进行导入
+        let selectedFaceTempId = null;
+        
+        function selectFaceForImport(face) {
+            selectedFaceTempId = face.temp_id;
+            
+            // 处理图片路径：提取文件名
+            let imagePath = face.image_path.replace(/\\/g, '/');
+            const fileName = imagePath.split('/').pop();
+            const imageUrl = '/temp_faces/' + fileName;
+            
+            console.log('[DEBUG] 选中人脸图片URL:', imageUrl);
+            
+            document.getElementById('selectedFaceImg').src = imageUrl;
+            document.getElementById('faceInputForm').classList.add('show');
+            
+            // 加载已有人员列表
+            loadExistingFaces();
+        }
+
+        // 加载已有人员列表
+        async function loadExistingFaces() {
+            try {
+                const response = await fetch('/api/face/database/info');
+                const data = await response.json();
+                
+                const select = document.getElementById('existingFaceId');
+                select.innerHTML = '';
+                
+                if (data.faces) {
+                    Object.entries(data.faces).forEach(([faceId, info]) => {
+                        const option = document.createElement('option');
+                        option.value = faceId;
+                        option.textContent = `${info.name} (${info.student_id})`;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('加载人员列表失败:', error);
+            }
+        }
+
+        // 监听导入类型变化
+        document.addEventListener('DOMContentLoaded', () => {
+            const importTypeSelect = document.getElementById('importType');
+            if (importTypeSelect) {
+                importTypeSelect.addEventListener('change', (e) => {
+                    const existingSelect = document.getElementById('existingFaceSelect');
+                    if (e.target.value === 'sample') {
+                        existingSelect.style.display = 'block';
+                    } else {
+                        existingSelect.style.display = 'none';
+                    }
+                });
+            }
+        });
+
+        // 取消人脸导入
+        function cancelFaceImport() {
+            document.getElementById('faceInputForm').classList.remove('show');
+            document.getElementById('inputName').value = '';
+            document.getElementById('inputStudentId').value = '';
+            document.getElementById('inputClass').value = '';
+        }
+
+        // 提交人脸导入
+        async function submitFaceImport() {
+            const name = document.getElementById('inputName').value.trim();
+            const studentId = document.getElementById('inputStudentId').value.trim();
+            const className = document.getElementById('inputClass').value.trim();
+            const importType = document.getElementById('importType').value;
+            
+            if (!name || !studentId) {
+                alert('请填写姓名和学号');
+                return;
+            }
+            
+            try {
+                let response;
+                if (importType === 'new') {
+                    // 新建档案
+                    response = await fetch('/api/face_import/add_new', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            temp_id: selectedFaceTempId,
+                            name: name,
+                            student_id: studentId,
+                            extra_info: { class: className }
+                        })
+                    });
+                } else {
+                    // 补充样本
+                    const existingFaceId = document.getElementById('existingFaceId').value;
+                    response = await fetch('/api/face_import/add_sample', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            temp_id: selectedFaceTempId,
+                            existing_face_id: existingFaceId
+                        })
+                    });
+                }
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(data.message);
+                    updateSystemInfo(`✓ ${data.message}`);
+                    cancelFaceImport();
+                    
+                    // 重新加载待处理人脸
+                    showFaceImportModal();
+                } else {
+                    alert('添加失败: ' + data.message);
+                }
+            } catch (error) {
+                console.error('添加失败:', error);
+                alert('添加失败: ' + error.message);
+            }
+        }
+
+        // 关闭人脸导入弹窗
+        function closeFaceImportModal() {
+            document.getElementById('overlay').classList.remove('show');
+            document.getElementById('faceImportModal').classList.remove('show');
+            cancelFaceImport();
+        }
+
+        // 页面关闭时清理资源
+        window.addEventListener('beforeunload', async () => {
+            if (isRunning) {
+                await fetch('/api/stop', { method: 'POST' });
+            }
+        });
+    </script>
+
+    <!-- 点名结果弹窗 -->
+    <div class="roll-call-result" id="rollCallResult">
+        <h3>🎲 随机点名结果</h3>
+        <img id="rollCallImage" src="" alt="点名截图">
+        <p id="rollCallMessage"></p>
+        <button class="close-btn" onclick="closeRollCallResult()">关闭</button>
+    </div>
+
+    <!-- 识别结果面板 -->
+    <div class="face-recognition-results" id="faceRecognitionResults">
+        <h4 style="margin-bottom: 15px; color: #667eea;">👤 人脸识别结果</h4>
+        <div id="recognitionContent"></div>
+    </div>
+
+    <!-- ==================== v1.4 新功能弹窗 ==================== -->
+
+    <!-- TODO: 手机摄像头功能待重写 -->
+    <!-- 
+    <div class="qrcode-modal" id="qrcodeModal">
+        <h3>📱 手机摄像头连接</h3>
+        <div id="qrcodeContainer">
+            <p>请使用手机扫描下方二维码连接</p>
+            <img id="qrcodeImage" src="" alt="二维码">
+            <p id="qrcodeUrl" style="font-size: 12px; color: #666;"></p>
+        </div>
+        <div style="margin-top: 20px;">
+            <button class="btn btn-qrcode" onclick="generateQRCode()">生成二维码</button>
+            <button class="close-btn" onclick="closeQRCodeModal()" style="margin-left: 10px;">关闭</button>
+        </div>
+    </div> 
+    -->
+
+    <!-- 签到结果弹窗 -->
+    <div class="sign-result-modal" id="signResultModal">
+        <h3>📊 签到表生成结果</h3>
+        <div class="stats-grid" id="signStatsGrid">
+            <div class="stat-box">
+                <div class="label">应到人数</div>
+                <div class="value" id="statTotal">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="label">实到人数</div>
+                <div class="value" id="statPresent">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="label">缺勤人数</div>
+                <div class="value" id="statAbsent">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="label">出勤率</div>
+                <div class="value" id="statRate">0%</div>
+            </div>
+        </div>
+        <div style="margin-top: 20px;">
+            <a id="downloadExcelBtn" href="#" class="btn btn-sign-sheet" download>下载Excel</a>
+            <a id="downloadCSVBtn" href="#" class="btn btn-sign-sheet" download style="margin-left: 10px;">下载CSV</a>
+            <button class="close-btn" onclick="closeSignResultModal()" style="margin-left: 10px;">关闭</button>
+        </div>
+    </div>
+
+    <!-- 人脸导入弹窗 -->
+    <div class="face-import-modal" id="faceImportModal">
+        <h3>👤 批量导入人脸</h3>
+        <p style="color: #666; margin: 10px 0;">点击未匹配的人脸进行标注</p>
+        
+        <div class="pending-faces-grid" id="pendingFacesGrid">
+            <!-- 动态加载待处理人脸 -->
+        </div>
+        
+        <div class="face-input-form" id="faceInputForm">
+            <h4>录入身份信息</h4>
+            <img id="selectedFaceImg" src="" alt="选中的人脸" style="width: 150px; height: 150px; object-fit: cover; border-radius: 10px; margin: 10px auto; display: block;">
+            
+            <div class="form-group">
+                <label>姓名：</label>
+                <input type="text" id="inputName" placeholder="请输入姓名">
+            </div>
+            
+            <div class="form-group">
+                <label>学号：</label>
+                <input type="text" id="inputStudentId" placeholder="请输入学号">
+            </div>
+            
+            <div class="form-group">
+                <label>班级：</label>
+                <input type="text" id="inputClass" placeholder="请输入班级（可选）">
+            </div>
+            
+            <div class="form-group">
+                <label>处理方式：</label>
+                <select id="importType">
+                    <option value="new">新建档案（全新人员）</option>
+                    <option value="sample">补充样本（已有人员）</option>
+                </select>
+            </div>
+            
+            <div class="form-group" id="existingFaceSelect" style="display: none;">
+                <label>选择已有人员：</label>
+                <select id="existingFaceId">
+                    <!-- 动态加载已有人员列表 -->
+                </select>
+            </div>
+            
+            <div class="form-actions">
+                <button class="close-btn" onclick="cancelFaceImport()">取消</button>
+                <button class="btn btn-face-import" onclick="submitFaceImport()">确认添加</button>
+            </div>
+        </div>
+        
+        <div style="margin-top: 20px; text-align: right;">
+            <button class="close-btn" onclick="closeFaceImportModal()">关闭</button>
+        </div>
+    </div>
+</body>
+</html>
